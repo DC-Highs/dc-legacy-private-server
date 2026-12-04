@@ -32,6 +32,10 @@ def handle(ctx: CommandContext) -> None:
     if not new_item_conf:
         return
 
+    # The upgrade is paid like buying the next item (a Big Food Farm costs 25000 gold, a Hatchery 2 costs 15 gems).
+    costs = new_item_conf.get("costs") or {}
+    ctx.pay(gold=costs.get("g", 0), cash=costs.get("c", 0), food=costs.get("f", 0))
+
     item_data[0] = int(new_type_id)
     build_time = new_item_conf.get("build_time", 0)
     current_ts = int(time.time())

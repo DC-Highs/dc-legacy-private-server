@@ -193,3 +193,25 @@ the server checks before changing anything.
 
 > The authoritative list is the `Command` enum in `src/enums.py`; the exact rules
 > are in each command module.
+
+## Android client (`src/routes/mobile.py`)
+
+The Dragon City 2.0 Android client (2013, Cocos2d-x) speaks the same game logic with another wire format. Its
+protocol was recovered from `libdc.so` (see the `dragon-city-pixi` repository, `docs/protocol.md`). The routes
+need no cookie and are exempt from the origin check:
+
+| Endpoint | What it does |
+|---|---|
+| `POST /game/config/prelogin_config` | `{"result": true, "prelogin_config": [...]}` from the config. |
+| `POST /mobile/aio/login` | Form `deviceUid`, `mobileuser`, ... Creates (once) an account for the device (`device-<hash>@mobile.example.com`, random password) and answers `{sp, session_id, user, config, mobile_user_tp}`. |
+| `POST /player/info` | Form `USERID`, `user_key` (= `session_id`), optional `user` (a friend). The `user` node. |
+| `POST /packet/execution` | Form `USERID`, `user_key`, `data` = `{"first_number", "ts", "commands": [...]}`. Answers `{result, response: [...]}`, one item per command with the client's `cmd` and `number` (strings). |
+
+* Every response carries `x-sp-sign` = hex `HMAC-SHA256(RGhXbiy4xEeDnSNX1oBG, body)`; the client rejects it otherwise.
+* The `user` node is the stored save reshaped by `to_mobile_user`: `privateState` keys sit at the top level,
+  `map.ownedDragons` lists the dragons of the island by uid (the dragon book is in `map.dragonBook`) and `map.eggs`
+  is keyed by uid.
+* Commands go through the same handlers as `packet.php` after `src/mobile_commands.py`: renamed (`breed_dragon_2`,
+  `finish_breeding_2`, `end_attack`), and `buy` is `[item id, x, y, extra]` (the server picks the unique id).
+* Android-only commands: `win_daily_bonus` (pays `DAILY_BONUS[streak % 5]`, once a day) and `set_login_rewarded`.
+* `upgrade` now charges the `costs` of the item it upgrades to (it was free).

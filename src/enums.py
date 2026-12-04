@@ -71,6 +71,9 @@ class Command(str, Enum):
     KOMPU_BOXES_OPEN_BOX = "kompu_boxes_open_box"
     KOMPU_BOXES_CLAIM_PRIZE = "kompu_boxes_claim_prize"
     SET_RESOURCE_ALLIES = "set_resource_allies"
+    # Android client only (see src/routes/mobile.py).
+    WIN_DAILY_BONUS = "win_daily_bonus"
+    SET_LOGIN_REWARDED = "set_login_rewarded"
 
 
 class SseEvent(str, Enum):

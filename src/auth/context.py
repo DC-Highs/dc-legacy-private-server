@@ -13,6 +13,7 @@ from src.errors import forbidden, unauthorized
 
 SESSION_COOKIE = "dc_session"
 UNSAFE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+MOBILE_PATH_PREFIXES = ("/game/config/", "/mobile/", "/packet/", "/player/")
 
 
 def current_user() -> Optional[User]:
@@ -38,6 +39,8 @@ def _check_origin() -> None:
     """Reject cross-site state-changing requests (CSRF) when the browser tells us the origin."""
     if request.method not in UNSAFE_METHODS:
         return
+    if request.path.startswith(MOBILE_PATH_PREFIXES):
+        return  # the Android protocol has no cookie: it authenticates with `user_key`, so there is nothing to forge
     origin = request.headers.get("Origin")
     if origin is None:
         referer = request.headers.get("Referer")
