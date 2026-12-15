@@ -204,6 +204,8 @@ need no cookie and are exempt from the origin check:
 |---|---|
 | `POST /game/config/prelogin_config` | `{"result": true, "prelogin_config": [...]}` from the config. |
 | `POST /mobile/aio/login` | Form `deviceUid`, `mobileuser`, ... Creates (once) an account for the device (`device-<hash>@mobile.example.com`, random password) and answers `{sp, session_id, user, config, mobile_user_tp}`. |
+| | `logintype` `email` (`email`, `password`), `register` (+ `confirmPassword`) and `session` (`user_key`) are for the web client, not in the APK. A refusal is HTTP 200, signed: `{"error": {code, message, fields?}}`. Every login also answers `account: {guest, email}`. |
+| `POST /mobile/logout` | Form `user_key`. Ends that session. |
 | `POST /player/info` | Form `USERID`, `user_key` (= `session_id`), optional `user` (a friend). The `user` node. |
 | `POST /packet/execution` | Form `USERID`, `user_key`, `data` = `{"first_number", "ts", "commands": [...]}`. Answers `{result, response: [...]}`, one item per command with the client's `cmd` and `number` (strings). |
 

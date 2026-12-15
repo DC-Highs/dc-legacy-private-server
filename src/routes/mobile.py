@@ -147,19 +147,66 @@ def prelogin_config():
     return _signed({"result": True, "maintenance": False, "prelogin_config": entries})
 
 
-@bp.route("/mobile/aio/login", methods=["POST"])
-@limiter.limit("60 per minute")
-def login():
-    form = request.form
+def _account_error(exc: ApiError) -> Response:
+    """A refused login, signed and with HTTP 200: the client must be able to tell it from a server failure."""
+    logger.info("Mobile account login refused: %s", exc.code)
+    return _signed(exc.to_dict())
+
+
+def _sign_in(form: Any) -> Tuple[int, Optional[str], bool]:
+    """Resolve who is logging in: ``(account id, token to reuse or None, created now)``.
+
+    ``email``, ``register`` and ``session`` are additions of this server for the web client (the APK only sends
+    ``not-fb`` and ``fb``, which are logins by device).
+    """
+    kind = form.get("logintype", "")
+    if kind == "session":
+        token = form.get("user_key", "")
+        with session_scope() as session:
+            user = service.resolve_session(session, token) if token else None
+            if user is None:
+                raise ApiError(401, "session_expired", "The session has expired")
+            service.ensure_player(user)
+            return user.id, token, False
+    if kind in ("email", "register"):
+        email, password = form.get("email", "")[:254], form.get("password", "")[:256]
+        with session_scope() as session:
+            if kind == "register":
+                user = service.register_user(session, email, password, form.get("confirmPassword", "")[:256])
+                session.flush()
+            else:
+                user = service.authenticate(session, email, password)
+                service.ensure_player(user)
+            return user.id, None, kind == "register"
+
     device_uid = (form.get("deviceUid") or form.get("mobileuser") or "").strip()
     if not device_uid or len(device_uid) > 200:
-        return _failure(400, "missing deviceUid")
-
+        raise ApiError(400, "missing_device", "missing deviceUid")
     user_id, created = _find_or_create_device_user(device_uid, (form.get("mobileuser") or "").strip() or "Dragonmaster")
+    return user_id, None, created
+
+
+@bp.route("/mobile/aio/login", methods=["POST"])
+@limiter.limit("60 per minute")
+# The same budgets as /api/auth, so this route is not a way around them to guess passwords or mass-register.
+@limiter.limit("20 per hour;5 per minute", exempt_when=lambda: request.form.get("logintype") != "email")
+@limiter.limit("10 per hour;3 per minute", exempt_when=lambda: request.form.get("logintype") != "register")
+def login():
+    kind = request.form.get("logintype", "")
+    try:
+        user_id, session_id, created = _sign_in(request.form)
+    except ApiError as exc:
+        if kind in ("email", "register", "session"):
+            return _account_error(exc)
+        raise
+
     with session_scope() as session:
         user = session.get(User, user_id)
         user.last_login_at = service.utcnow()
-        session_id = service.start_session(session, user, request.remote_addr, request.headers.get("User-Agent"))
+        is_guest = user.email.endswith(f"@{DEVICE_EMAIL_DOMAIN}")
+        account = {"guest": is_guest, "email": None if is_guest else user.email}
+        if session_id is None:
+            session_id = service.start_session(session, user, request.remote_addr, request.headers.get("User-Agent"))
 
     with storage.player_lock(user_id):
         save = storage.load_player(user_id)
@@ -172,9 +219,19 @@ def login():
         "sp": str(user_id),
         "session_id": session_id,
         "mobile_user_tp": f"mobile-{user_id}",
+        "account": account,
         "user": to_mobile_user(save),
         "config": _mobile_config(user_id),
     })
+
+
+@bp.route("/mobile/logout", methods=["POST"])
+def logout():
+    token = request.form.get("user_key", "")
+    if token:
+        with session_scope() as session:
+            service.end_session(session, token)
+    return _signed({"result": True})
 
 
 @bp.route("/player/info", methods=["POST"])

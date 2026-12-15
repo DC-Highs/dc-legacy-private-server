@@ -3,6 +3,8 @@ import hashlib
 import hmac
 import json
 
+from conftest import PASSWORD
+
 MOBILE_KEY = b"RGhXbiy4xEeDnSNX1oBG"
 
 
@@ -111,3 +113,50 @@ def test_answers_have_no_error_key_unless_there_is_an_error(client):
     answer = execute(client, session, ("ping",), ("buy", [16, 40, 40, 0]))
     assert all("error" not in item for item in answer["response"])
     assert login(client)["user"]["playerInfo"]["name"] == "Ana"
+
+
+# --- accounts with email and password (the web client) ----------------------------------
+
+
+def account_login(client, kind, **form):
+    response = post(client, "/mobile/aio/login", logintype=kind, deviceUid="device-1", **form)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    check_signature(response)
+    return response.get_json()
+
+
+def test_an_email_login_opens_the_account_and_not_the_device_one(client):
+    guest = login(client)
+    created = account_login(client, "register", email="ana@example.com", password=PASSWORD, confirmPassword=PASSWORD)
+    again = account_login(client, "email", email="Ana@example.com", password=PASSWORD)
+    assert created["sp"] == again["sp"] != guest["sp"]
+    assert guest["account"] == {"guest": True, "email": None}
+    assert again["account"] == {"guest": False, "email": "ana@example.com"}
+
+
+def test_the_site_account_works_in_the_mobile_login(client, player):
+    assert account_login(client, "email", email="player@example.com", password=PASSWORD)["sp"] == str(player["id"])
+
+
+def test_refused_account_logins_say_why_and_open_nothing(client, player):
+    wrong = account_login(client, "email", email="player@example.com", password="not the password")
+    assert wrong["error"]["code"] == "invalid_credentials" and "session_id" not in wrong
+    taken = account_login(client, "register", email="player@example.com", password=PASSWORD, confirmPassword=PASSWORD)
+    assert taken["error"]["fields"].keys() == {"email"}
+    mismatch = account_login(client, "register", email="b@example.com", password=PASSWORD, confirmPassword="other")
+    assert mismatch["error"]["fields"].keys() == {"confirmPassword"}
+
+
+def test_a_session_is_resumed_until_logout(client):
+    first = login(client)
+    resumed = account_login(client, "session", user_key=first["session_id"])
+    assert (resumed["sp"], resumed["session_id"]) == (first["sp"], first["session_id"])
+    check_signature(post(client, "/mobile/logout", user_key=first["session_id"]))
+    assert account_login(client, "session", user_key=first["session_id"])["error"]["code"] == "session_expired"
+    assert account_login(client, "session")["error"]["code"] == "session_expired"
+
+
+def test_password_guessing_is_limited_but_device_logins_are_not(client, player):
+    form = {"logintype": "email", "email": "player@example.com", "password": "nope"}
+    assert [post(client, "/mobile/aio/login", **form).status_code for _ in range(6)] == [200] * 5 + [429]
+    login(client)
