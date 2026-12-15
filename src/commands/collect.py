@@ -40,6 +40,20 @@ def _allow_tutorial_harvest_once(ctx: CommandContext, iso_id: str) -> None:
     ctx.private_state["tutorialCropHarvested"] = True
 
 
+def _collect_obstacle(ctx: CommandContext, iso_id: str, item_data: list, item_cfg: dict, now: int) -> None:
+    started = int(item_data[3] or 0)
+    if not started:
+        reject(f"obstacle {iso_id} is not being cleared")
+    if now - started + CROP_TIME_TOLERANCE < int(item_cfg.get("build_time", 0)):
+        reject(f"obstacle {iso_id} is not cleared yet")
+
+    xp = int(item_cfg.get("collect_xp", 0))
+    ctx.info[Resource.XP] += xp
+    # Gone with its reward, so it pays once. The `sell` the clients send next finds nothing and is answered "ok".
+    del ctx.map["items"][iso_id]
+    logger.info("Cleared obstacle %s | xp: %s", iso_id, xp)
+
+
 @command(Command.COLLECT)
 def handle(ctx: CommandContext) -> None:
     args = ctx.args
@@ -57,7 +71,10 @@ def handle(ctx: CommandContext) -> None:
     current_ts = int(time.time())
     item_cfg = get_item_config(ctx.game_config, item_data[0]) or {}
 
-    if len(args) > 1 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool):
+    if item_cfg.get("group_type") == GroupType.OBSTACLE:
+        _collect_obstacle(ctx, iso_id, item_data, item_cfg, current_ts)
+
+    elif len(args) > 1 and isinstance(args[1], (int, float)) and not isinstance(args[1], bool):
         if item_cfg.get("group_type") != GroupType.HABITAT:
             reject(f"object {iso_id} is not a habitat")
         claimed = ctx.int_arg(1, "gold collected", 0, MAX_SAFE_INT)

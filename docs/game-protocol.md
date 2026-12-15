@@ -107,8 +107,8 @@ the server checks before changing anything.
 | `sell` | iso id, reason | Sells an object for its `sell_price`. |
 | `sell_stored_item` | item id | Sells one item from the warehouse. |
 | `activate` | iso id, crop | Plants a crop on a farm (pays the crop price; `0` clears it) or clears an obstacle (pays its cost). |
-| `collect` | iso id [, gold or `"fc"`] | Habitat: collects gold (capped by what the dragons produced). Farm `"fc"`: harvests a grown crop (food and xp). |
-| `speed_collect` | iso id, type | Pays gems to finish a crop's timer. |
+| `collect` | iso id [, gold or `"fc"`] | Habitat: collects gold (capped by what the dragons produced). Farm `"fc"`: harvests a grown crop (food and xp). Obstacle: once cleared, pays its `collect_xp` and takes it off the map (the `sell` that follows finds nothing). |
+| `speed_collect` | iso id, type | Pays gems to finish the timer of a crop or of an obstacle being cleared. |
 | `finish_building` | iso id, flag | Completes an object under construction and pays its xp, once. |
 | `upgrade` | iso id | Upgrades an object to the next type (`upgrades_to`). |
 | `expand_gold`, `expand_cash` | expansion id | Buys the next island expansion with gold or gems. |

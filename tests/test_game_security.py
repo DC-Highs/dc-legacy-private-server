@@ -288,6 +288,60 @@ def test_farm_activation_needs_the_money(client, player):
     assert "cp" not in load_save(player["id"])["map"]["items"]["821"][6]
 
 
+# --- obstacles -----------------------------------------------------------------------
+
+BUSH, HUGE_ROCK = 48, 76        # 30 s for 25 xp; 16 h for 75000 xp
+
+
+def _started(player_id, iso_id, seconds_ago):
+    def mutate(save):
+        save["map"]["items"][str(iso_id)][3] = int(time.time()) - seconds_ago
+    edit_save(player_id, mutate)
+
+
+def test_a_cleared_obstacle_pays_its_xp_once(client, player):
+    give(player["id"], gold=1000)
+    add_item(player["id"], 830, BUSH)
+    xp = info(player["id"])["xp"]
+    packet(client, ("activate", [830, 1]))
+    _started(player["id"], 830, 60)
+    packet(client, ("collect", [830]), ("collect", [830]), ("sell", [830, "MOBILE"]))
+    assert info(player["id"])["xp"] == xp + 25
+    assert "830" not in load_save(player["id"])["map"]["items"]
+
+
+def test_an_obstacle_pays_nothing_before_it_is_cleared(client, player):
+    give(player["id"], gold=1000)
+    add_item(player["id"], 831, BUSH)
+    xp = info(player["id"])["xp"]
+    packet(client, ("collect", [831]))                                 # never started
+    packet(client, ("activate", [831, 1]), ("collect", [831]))         # just started
+    assert info(player["id"])["xp"] == xp
+    assert load_save(player["id"])["map"]["items"]["831"][3] > 0       # still being cleared
+
+
+def test_gems_finish_an_obstacle(client, player):
+    give(player["id"], gold=10 ** 6, cash=17)
+    add_item(player["id"], 832, HUGE_ROCK)
+    xp = info(player["id"])["xp"]
+    packet(client, ("speed_collect", [832]))                           # not started: nothing to speed up
+    assert info(player["id"])["cash"] == 17
+    packet(client, ("activate", [832, 1]))
+    _started(player["id"], 832, 60)                                    # 15 full hours left
+    packet(client, ("speed_collect", [832]), ("speed_collect", [832]))
+    assert info(player["id"])["cash"] == 1                             # paid once
+    packet(client, ("collect", [832]))
+    assert info(player["id"])["xp"] == xp + 75000
+
+
+def test_speeding_up_an_obstacle_needs_the_gems(client, player):
+    give(player["id"], gold=10 ** 6, cash=1)
+    add_item(player["id"], 833, HUGE_ROCK)
+    packet(client, ("activate", [833, 1]), ("speed_collect", [833]), ("collect", [833]))
+    assert info(player["id"])["cash"] == 1
+    assert "833" in load_save(player["id"])["map"]["items"]
+
+
 # --- storage and duplication ---------------------------------------------------------
 
 
